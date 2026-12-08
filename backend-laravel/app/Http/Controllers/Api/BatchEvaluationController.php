@@ -5,18 +5,16 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\BatchEvaluation;
 use App\Models\BatchEvaluationDetails;
+use App\Models\SerModel;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
 class BatchEvaluationController extends Controller
 {
-    /**
-     * Menyimpan hasil evaluasi batch beserta detail per file audio.
-     */
     public function store(Request $request)
     {
-        // Validasi struktur data yang dikirim dari Frontend (Next.js)
         $request->validate([
+            'ser_model_id' => 'nullable|integer|exists:ser_models,id',
             'total_files' => 'required|integer',
             'correct_predictions' => 'required|integer',
             'incorrect_predictions' => 'required|integer',
@@ -26,15 +24,19 @@ class BatchEvaluationController extends Controller
             'macro_recall' => 'required|numeric',
             'macro_f1' => 'required|numeric',
             'selected_folds' => 'required|array',
-            'results' => 'required|array', // Berisi array detail per file audio
+            'results' => 'required|array',
         ]);
 
-        // Gunakan Database Transaction demi keamanan integritas data
+        $serModel = $request->ser_model_id
+            ? SerModel::find($request->ser_model_id)
+            : null;
+
         DB::beginTransaction();
 
         try {
-            // 1. Simpan ringkasan utama ke tabel batch_evaluations
             $batchEvaluation = BatchEvaluation::create([
+                'ser_model_id' => $serModel?->id,
+                'model_name_snapshot' => $serModel?->name ?? 'Model Tidak Diketahui',
                 'total_files' => $request->total_files,
                 'correct_predictions' => $request->correct_predictions,
                 'incorrect_predictions' => $request->incorrect_predictions,
@@ -46,17 +48,21 @@ class BatchEvaluationController extends Controller
                 'selected_folds' => $request->selected_folds,
             ]);
 
-            // 2. Looping data hasil prediksi per file dan simpan ke batch_evaluation_details
             foreach ($request->results as $result) {
+                $rawConf = $result['confidence'] ?? $result['confidence_score'] ?? null;
+                $confPercent = $rawConf !== null
+                    ? ($rawConf <= 1 ? round($rawConf * 100, 2) : round($rawConf, 2))
+                    : null;
+
                 BatchEvaluationDetails::create([
                     'batch_evaluation_id' => $batchEvaluation->id,
                     'filename' => $result['filename'],
                     'true_label' => $result['true_label'],
                     'predicted_label' => $result['predicted_label'] ?? null,
-                    'is_correct' => $result['is_correct'] ?? null,
-                    'confidence_score' => $result['confidence_score'] ?? null,
+                    'is_correct' => $result['correct'] ?? $result['is_correct'] ?? null,
+                    'confidence_score' => $confPercent,
                     'probabilities' => $result['probabilities'] ?? null,
-                    'error_message' => $result['error_message'] ?? null,
+                    'error_message' => $result['error'] ?? $result['error_message'] ?? null,
                 ]);
             }
 
@@ -65,16 +71,15 @@ class BatchEvaluationController extends Controller
             return response()->json([
                 'success' => true,
                 'message' => 'Data evaluasi batch berhasil disimpan ke database.',
-                'data' => $batchEvaluation->load('details')
+                'data' => $batchEvaluation->load('details'),
             ], 201);
-
         } catch (\Exception $e) {
             DB::rollBack();
 
             return response()->json([
                 'success' => false,
                 'message' => 'Gagal menyimpan data evaluasi.',
-                'error' => $e->getMessage()
+                'error' => $e->getMessage(),
             ], 500);
         }
     }

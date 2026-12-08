@@ -1,3 +1,9 @@
 venv/
 
 Model_IV/
+
+*.zip
+
+Model_IV/
+dataset_final_ravdess.zip
+*.zip

@@ -2,6 +2,7 @@
 
 import { Upload, Mic } from "lucide-react";
 import { useAudioEmotion } from "@/app/hooks/useAudioEmotion";
+import ModelSelectorDropdown from "./ModelSelectorDropdown";
 import PredictionResultView from "./PredictionResultView";
 
 export default function SinglePrediction({
@@ -17,14 +18,15 @@ export default function SinglePrediction({
     recordingSeconds,
     file,
     setFile,
-    selectedModels,
-    toggleModelSelection,
-    isOpen,
-    setIsOpen,
+    availableModels,
+    loadingModels,
+    selectedModelId,
+    handleSelectModel,
+    selectedFolds,
+    toggleFoldSelection,
     loading,
     result,
     error,
-    dropdownRef,
     fileInputRef,
     startRecording,
     stopRecording,
@@ -45,90 +47,37 @@ export default function SinglePrediction({
   return (
     <div>
       <form onSubmit={handleSubmitPrediction} className="space-y-5">
-        {/* Dropdown Model Selector */}
-        <div className="relative" ref={dropdownRef}>
-          <label className="mb-2 block text-sm font-medium text-slate-700">
-            Pilih Model AI (Fold 1–5):
-          </label>
-          <button
-            type="button"
-            onClick={() => setIsOpen(!isOpen)}
-            className="flex w-full items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-100"
-          >
-            <span>
-              {selectedModels.length === 1
-                ? `Fold ${selectedModels[0]} (Single Model)`
-                : `Ensemble Active (${selectedModels.length} Models: Fold ${selectedModels.join(", ")})`}
-            </span>
-            <svg
-              className={`h-4 w-4 text-slate-500 transition-transform ${isOpen ? "rotate-180" : ""}`}
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth="2"
-                d="M19 9l-7 7-7-7"
-              />
-            </svg>
-          </button>
-
-          {isOpen && (
-            <div className="absolute z-10 mt-2 w-full space-y-1 overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
-              <div className="px-3 py-2 text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Pilih fold model
-              </div>
-              {[1, 2, 3, 4, 5].map((fold) => {
-                const isChecked = selectedModels.includes(fold);
-                return (
-                  <button
-                    key={fold}
-                    type="button"
-                    onClick={() => toggleModelSelection(fold)}
-                    className={`flex w-full items-center justify-between rounded-xl px-3 py-2.5 text-left transition ${isChecked ? "bg-indigo-50 font-semibold text-indigo-700" : "text-slate-700 hover:bg-slate-50"}`}
-                  >
-                    <span className="text-sm">Fold {fold}</span>
-                    <span
-                      className={`flex h-5 w-5 items-center justify-center rounded-lg border ${isChecked ? "border-indigo-600 bg-indigo-600 text-white" : "border-slate-300 bg-white"}`}
-                    >
-                      {isChecked && (
-                        <svg
-                          className="h-3.5 w-3.5"
-                          fill="none"
-                          stroke="currentColor"
-                          viewBox="0 0 24 24"
-                        >
-                          <path
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                            strokeWidth="3"
-                            d="M5 13l4 4L19 7"
-                          />
-                        </svg>
-                      )}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
-        </div>
+        <ModelSelectorDropdown
+          availableModels={availableModels}
+          loadingModels={loadingModels}
+          selectedModelId={selectedModelId}
+          onSelectModel={handleSelectModel}
+          selectedFolds={selectedFolds}
+          onToggleFold={toggleFoldSelection}
+          disabled={loading || isRecording}
+        />
 
         {/* Mode Selector (Upload / Record) */}
         <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-1">
           <button
             type="button"
             onClick={() => setInputMode("upload")}
-            className={`flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-sm font-semibold transition ${inputMode === "upload" ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+            className={`flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-sm font-semibold transition ${
+              inputMode === "upload"
+                ? "bg-white text-indigo-700 shadow-sm"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
           >
             <Upload size={18} /> Upload Audio
           </button>
           <button
             type="button"
             onClick={() => setInputMode("record")}
-            className={`flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-sm font-semibold transition ${inputMode === "record" ? "bg-white text-indigo-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}
+            className={`flex items-center justify-center gap-2 rounded-xl px-3 py-3 text-sm font-semibold transition ${
+              inputMode === "record"
+                ? "bg-white text-indigo-700 shadow-sm"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
           >
             <Mic size={18} /> Rekam Audio
           </button>
@@ -167,13 +116,22 @@ export default function SinglePrediction({
             <button
               type="button"
               onClick={isRecording ? stopRecording : startRecording}
-              className={`rounded-xl px-6 py-3 font-semibold text-white ${isRecording ? "bg-red-600 hover:bg-red-700" : "bg-indigo-600 hover:bg-indigo-700"}`}
+              className={`rounded-xl px-6 py-3 font-semibold text-white ${
+                isRecording
+                  ? "bg-red-600 hover:bg-red-700"
+                  : "bg-indigo-600 hover:bg-indigo-700"
+              }`}
             >
               {isRecording ? "Hentikan Rekaman" : "Mulai Rekam"}
             </button>
             {recordedUrl && !isRecording && (
               <div className="mt-5">
-                <audio key={recordedUrl} controls src={recordedUrl} className="w-full" />
+                <audio
+                  key={recordedUrl}
+                  controls
+                  src={recordedUrl}
+                  className="w-full"
+                />
                 <button
                   type="button"
                   onClick={() => {
@@ -194,7 +152,7 @@ export default function SinglePrediction({
 
         <button
           type="submit"
-          disabled={loading || isRecording}
+          disabled={loading || isRecording || !selectedModelId}
           className="w-full rounded-2xl bg-indigo-600 px-4 py-3.5 font-semibold text-white shadow-md transition duration-200 hover:bg-indigo-700 disabled:opacity-50"
         >
           {loading ? "Menganalisis Emosi..." : "Analisis Audio"}

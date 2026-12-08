@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo, useState, type ChangeEvent } from "react";
+import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { convertAudioToWav } from "@/app/lib/audioUtils";
-
-console.log("API URL:", process.env.NEXT_PUBLIC_API_URL);
+import { API_URL, fetchAvailableModels, type SerModel } from "@/app/lib/api";
+import ModelSelectorDropdown from "./ModelSelectorDropdown";
 
 type BatchRow = {
   filename: string;
@@ -48,7 +48,6 @@ type EvaluationData = {
   failed: number;
 };
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
 const AUDIO_EXTENSIONS = /\.(wav|mp3|ogg|m4a|webm|flac)$/i;
 
 function getFolderLabel(file: File): string | null {
@@ -71,11 +70,52 @@ function escapeCsv(value: unknown) {
 
 export default function BatchEvaluation() {
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [selectedFolds, setSelectedFolds] = useState<number[]>([1]);
+  const [availableModels, setAvailableModels] = useState<SerModel[]>([]);
+  const [loadingModels, setLoadingModels] = useState(true);
+  const [selectedModelId, setSelectedModelId] = useState<number | null>(null);
+  const [selectedFolds, setSelectedFolds] = useState<number[]>([]);
+
   const [loading, setLoading] = useState(false);
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const [evaluation, setEvaluation] = useState<EvaluationData | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    // setLoadingModels(true);
+
+    fetchAvailableModels()
+      .then((models) => {
+        if (!active) return;
+        setAvailableModels(models);
+        if (models.length > 0) {
+          setSelectedModelId(models[0].id);
+          if (models[0].files.length > 0) {
+            setSelectedFolds([models[0].files[0].fold_number]);
+          }
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Gagal memuat daftar model dari server.",
+        );
+      })
+      .finally(() => {
+        if (active) setLoadingModels(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const activeModel = useMemo(
+    () => availableModels.find((m) => m.id === selectedModelId) ?? null,
+    [availableModels, selectedModelId],
+  );
 
   const invalidFiles = useMemo(
     () => selectedFiles.filter((file) => !getFolderLabel(file)),
@@ -96,6 +136,29 @@ export default function BatchEvaluation() {
     return counts;
   }, [selectedFiles]);
 
+  function handleSelectModel(modelId: number) {
+    setSelectedModelId(modelId);
+    const found = availableModels.find((m) => m.id === modelId);
+    if (found && found.files.length > 0) {
+      setSelectedFolds([found.files[0].fold_number]);
+    } else {
+      setSelectedFolds([]);
+    }
+    setEvaluation(null);
+    setError("");
+  }
+
+  function toggleFold(fold: number) {
+    setSelectedFolds((previous) => {
+      if (previous.includes(fold)) {
+        if (previous.length === 1) return previous;
+        return previous.filter((item) => item !== fold);
+      }
+      return [...previous, fold].sort((a, b) => a - b);
+    });
+    setEvaluation(null);
+  }
+
   function addFiles(event: ChangeEvent<HTMLInputElement>) {
     const incoming = Array.from(event.target.files ?? []);
     setError("");
@@ -113,312 +176,14 @@ export default function BatchEvaluation() {
     event.target.value = "";
   }
 
-  function toggleFold(fold: number) {
-    setSelectedFolds((previous) => {
-      const next = previous.includes(fold)
-        ? previous.filter((item) => item !== fold)
-        : [...previous, fold].sort((a, b) => a - b);
-      return next;
-    });
-    setEvaluation(null);
-  }
-
-  // async function runEvaluation() {
-  //   setError("");
-  //   setEvaluation(null);
-  //   if (selectedFiles.length === 0) {
-  //     setError("Pilih folder dataset atau file audio terlebih dahulu.");
-  //     return;
-  //   }
-  //   if (invalidFiles.length > 0) {
-  //     setError(
-  //       `${invalidFiles.length} file tidak memiliki informasi folder. ` +
-  //         "Pilih folder dataset/kelas agar true label berasal dari nama folder.",
-  //     );
-  //     return;
-  //   }
-  //   if (invalidAudioFiles.length > 0) {
-  //     setError(
-  //       `Terdapat ${invalidAudioFiles.length} file dengan ekstensi audio yang tidak didukung.`,
-  //     );
-  //     return;
-  //   }
-  //   if (selectedFolds.length === 0) {
-  //     setError("Pilih minimal satu fold model.");
-  //     return;
-  //   }
-  //   if (selectedFolds.length > 1 && selectedFolds.length % 2 === 0) {
-  //     setError("Jumlah fold untuk ensemble harus ganjil.");
-  //     return;
-  //   }
-
-  //   setLoading(true);
-  //   try {
-  //     const formData = new FormData();
-  //     const labels: string[] = [];
-  //     let failedCount = 0; // Penghitung file yang gagal diproses
-
-  //     for (let index = 0; index < selectedFiles.length; index++) {
-  //       const file = selectedFiles[index];
-  //       const label = getFolderLabel(file);
-  //       if (!label) {
-  //         throw new Error(`Tidak dapat menentukan kelas untuk ${file.name}.`);
-  //       }
-
-  //       setProgress(
-  //         `Memproses audio ${index + 1} dari ${selectedFiles.length}: ${file.name}`,
-  //       );
-
-  //       try {
-  //         // Bungkus konversi dengan try-catch agar jika 1 file gagal, tidak merusak seluruh batch
-  //         const wav = await convertAudioToWav(file);
-  //         const wavFile = new File(
-  //           [wav],
-  //           file.name.replace(/\.[^.]+$/, "") + ".wav",
-  //           { type: "audio/wav" },
-  //         );
-  //         formData.append("audio_files[]", wavFile);
-  //         labels.push(label);
-  //       } catch (err) {
-  //         console.warn(
-  //           `Gagal mendecode file ${file.name}, melewati file ini.`,
-  //           err,
-  //         );
-  //         failedCount++;
-  //         // Anda bisa memutuskan apakah ingin melewatkan file ini atau menghentikannya
-  //       }
-  //     }
-
-  //     if (failedCount > 0) {
-  //       console.warn(`${failedCount} file audio gagal didecode dan dilewati.`);
-  //     }
-
-  //     if (labels.length === 0) {
-  //       throw new Error(
-  //         "Tidak ada satupun file audio yang berhasil diproses/didecode.",
-  //       );
-  //     }
-
-  //     // Kirim sisa label dan file yang berhasil dikonversi ke backend
-  //     formData.append("labels_json", JSON.stringify(labels));
-  //     formData.append("models_str", JSON.stringify(selectedFolds));
-
-  //     setProgress("Menjalankan inferensi dan menghitung metrik...");
-  //     const response = await fetch(`${API_URL}/api/evaluate-dataset`, {
-  //       method: "POST",
-  //       body: formData,
-  //     });
-  //     const payload = await response.json();
-  //     if (!response.ok || !payload.success) {
-  //       throw new Error(
-  //         payload.message ||
-  //           payload.detail ||
-  //           "Evaluasi dataset gagal dijalankan.",
-  //       );
-  //     }
-
-  //     const evaluationResult = payload.data as EvaluationData;
-  //     setEvaluation(evaluationResult);
-
-  //     // ==========================================
-  //     // TAMBAHAN: Simpan hasil evaluasi ke Database Laravel
-  //     // ==========================================
-  //     setProgress("Menyimpan riwayat evaluasi ke database...");
-
-  //     const metrics = evaluationResult.metrics;
-  //     const dbPayload = {
-  //       total_files: metrics.total,
-  //       correct_predictions: metrics.correct,
-  //       incorrect_predictions: metrics.incorrect,
-  //       failed_predictions: evaluationResult.failed,
-  //       accuracy: metrics.accuracy * 100, // Menyesuaikan format desimal/persen jika diperlukan
-  //       macro_precision: metrics.macro_avg.precision * 100,
-  //       macro_recall: metrics.macro_avg.recall * 100,
-  //       macro_f1: metrics.macro_avg.f1_score * 100,
-  //       selected_folds: selectedFolds,
-  //       results: evaluationResult.results,
-  //     };
-
-  //     const dbResponse = await fetch(`${API_URL}/api/batch-evaluations`, {
-  //       method: "POST",
-  //       headers: {
-  //         "Content-Type": "application/json",
-  //       },
-  //       body: JSON.stringify(dbPayload),
-  //     });
-
-  //     const dbPayloadRes = await dbResponse.json();
-  //     if (!dbResponse.ok || !dbPayloadRes.success) {
-  //       console.error("Gagal menyimpan ke database:", dbPayloadRes);
-  //     } else {
-  //       console.log("Riwayat evaluasi berhasil disimpan ke database Laravel.");
-  //     }
-  //     // setEvaluation(payload.data as EvaluationData);
-  //     setProgress("");
-  //   } catch (exception) {
-  //     setError(
-  //       exception instanceof Error
-  //         ? exception.message
-  //         : "Terjadi kesalahan saat mengevaluasi dataset.",
-  //     );
-  //     setProgress("");
-  //   } finally {
-  //     setLoading(false);
-  //   }
-  // }
-
-  // async function runEvaluation() {
-  //   setError("");
-  //   setEvaluation(null);
-  //   if (selectedFiles.length === 0) {
-  //     setError("Pilih folder dataset atau file audio terlebih dahulu.");
-  //     return;
-  //   }
-  //   if (invalidFiles.length > 0) {
-  //     setError(
-  //       `${invalidFiles.length} file tidak memiliki informasi folder. ` +
-  //         "Pilih folder dataset/kelas agar true label berasal dari nama folder.",
-  //     );
-  //     return;
-  //   }
-  //   if (invalidAudioFiles.length > 0) {
-  //     setError(
-  //       `Terdapat ${invalidAudioFiles.length} file dengan ekstensi audio yang tidak didukung.`,
-  //     );
-  //     return;
-  //   }
-  //   if (selectedFolds.length === 0) {
-  //     setError("Pilih minimal satu fold model.");
-  //     return;
-  //   }
-  //   if (selectedFolds.length > 1 && selectedFolds.length % 2 === 0) {
-  //     setError("Jumlah fold untuk ensemble harus ganjil.");
-  //     return;
-  //   }
-
-  //   setLoading(true);
-  //   try {
-  //     // Konversi semua file audio terlebih dahulu dengan aman (menyelipkan try-catch per file)
-  //     const validProcessedFiles: { file: File; label: string }[] = [];
-  //     let failedCount = 0;
-
-  //     for (let index = 0; index < selectedFiles.length; index++) {
-  //       const file = selectedFiles[index];
-  //       const label = getFolderLabel(file);
-  //       if (!label) {
-  //         throw new Error(`Tidak dapat menentukan kelas untuk ${file.name}.`);
-  //       }
-
-  //       setProgress(
-  //         `Mengonversi audio ${index + 1} dari ${selectedFiles.length}: ${file.name}`,
-  //       );
-
-  //       try {
-  //         const wav = await convertAudioToWav(file);
-  //         const wavFile = new File(
-  //           [wav],
-  //           file.name.replace(/\.[^.]+$/, "") + ".wav",
-  //           { type: "audio/wav" },
-  //         );
-  //         validProcessedFiles.push({ file: wavFile, label });
-  //       } catch (err) {
-  //         console.warn(
-  //           `Gagal mendecode file ${file.name}, melewati file ini.`,
-  //           err,
-  //         );
-  //         failedCount++;
-  //       }
-  //     }
-
-  //     if (validProcessedFiles.length === 0) {
-  //       throw new Error(
-  //         "Tidak ada satupun file audio yang berhasil diproses/didecode.",
-  //       );
-  //     }
-
-  //     if (failedCount > 0) {
-  //       console.warn(`${failedCount} file audio gagal didecode dan dilewati.`);
-  //     }
-
-  //     setProgress("Mengirim data ke server untuk evaluasi batch...");
-
-  //     // Mengirim sekaligus dalam satu payload karena Laravel dan FastAPI sudah disesuaikan,
-  //     // namun kita pisahkan array-nya agar rapi.
-  //     const formData = new FormData();
-  //     const labels: string[] = [];
-
-  //     for (const item of validProcessedFiles) {
-  //       formData.append("audio_files[]", item.file);
-  //       labels.push(item.label);
-  //     }
-
-  //     formData.append("labels_json", JSON.stringify(labels));
-  //     formData.append("models_str", JSON.stringify(selectedFolds));
-
-  //     const response = await fetch(`${API_URL}/api/evaluate-dataset`, {
-  //       method: "POST",
-  //       body: formData,
-  //     });
-
-  //     const payload = await response.json();
-  //     if (!response.ok || !payload.success) {
-  //       throw new Error(
-  //         payload.message ||
-  //           payload.detail ||
-  //           "Evaluasi dataset gagal dijalankan.",
-  //       );
-  //     }
-
-  //     const evaluationResult = payload.data as EvaluationData;
-  //     setEvaluation(evaluationResult);
-
-  //     // Simpan riwayat evaluasi ke Database Laravel
-  //     setProgress("Menyimpan riwayat evaluasi ke database...");
-  //     const metrics = evaluationResult.metrics;
-  //     const dbPayload = {
-  //       total_files: metrics.total,
-  //       correct_predictions: metrics.correct,
-  //       incorrect_predictions: metrics.incorrect,
-  //       failed_predictions: evaluationResult.failed + failedCount,
-  //       accuracy: metrics.accuracy * 100,
-  //       macro_precision: metrics.macro_avg.precision * 100,
-  //       macro_recall: metrics.macro_avg.recall * 100,
-  //       macro_f1: metrics.macro_avg.f1_score * 100,
-  //       selected_folds: selectedFolds,
-  //       results: evaluationResult.results,
-  //     };
-
-  //     const dbResponse = await fetch(`${API_URL}/api/batch-evaluations`, {
-  //       method: "POST",
-  //       headers: {
-  //         "Content-Type": "application/json",
-  //       },
-  //       body: JSON.stringify(dbPayload),
-  //     });
-
-  //     const dbPayloadRes = await dbResponse.json();
-  //     if (!dbResponse.ok || !dbPayloadRes.success) {
-  //       console.error("Gagal menyimpan ke database:", dbPayloadRes);
-  //     } else {
-  //       console.log("Riwayat evaluasi berhasil disimpan ke database Laravel.");
-  //     }
-
-  //     setProgress("");
-  //   } catch (exception) {
-  //     setError(
-  //       exception instanceof Error
-  //         ? exception.message
-  //         : "Terjadi kesalahan saat mengevaluasi dataset.",
-  //     );
-  //     setProgress("");
-  //   } finally {
-  //     setLoading(false);
-  //   }
-  // }
-
   async function runEvaluation() {
     setError("");
     setEvaluation(null);
+
+    if (!selectedModelId) {
+      setError("Pilih model AI terlebih dahulu.");
+      return;
+    }
     if (selectedFiles.length === 0) {
       setError("Pilih folder dataset atau file audio terlebih dahulu.");
       return;
@@ -462,13 +227,24 @@ export default function BatchEvaluation() {
         );
 
         try {
-          const wav = await convertAudioToWav(file);
-          const wavFile = new File(
-            [wav],
-            file.name.replace(/\.[^.]+$/, "") + ".wav",
-            { type: "audio/wav" },
-          );
-          validProcessedFiles.push({ file: wavFile, label });
+          if (/\.wav$/i.test(file.name)) {
+            validProcessedFiles.push({ file, label });
+          } else {
+            const wav = await convertAudioToWav(file);
+            const wavFile = new File(
+              [wav],
+              file.name.replace(/\.[^.]+$/, "") + ".wav",
+              { type: "audio/wav" },
+            );
+            validProcessedFiles.push({ file: wavFile, label });
+          }
+          // const wav = await convertAudioToWav(file);
+          // const wavFile = new File(
+          //   [wav],
+          //   file.name.replace(/\.[^.]+$/, "") + ".wav",
+          //   { type: "audio/wav" },
+          // );
+          // validProcessedFiles.push({ file: wavFile, label });
         } catch (err) {
           console.warn(
             `Gagal mendecode file ${file.name}, melewati file ini.`,
@@ -484,11 +260,11 @@ export default function BatchEvaluation() {
         );
       }
 
-      // Pecah menjadi beberapa chunk (misal: 30 file per request untuk mencegah payload terlalu besar)
       const CHUNK_SIZE = 15;
       let allResults: BatchRow[] = [];
       let totalProcessed = 0;
       let totalFailed = failedCount;
+      let modelLabels: string[] = activeModel?.class_labels ?? [];
 
       for (let i = 0; i < validProcessedFiles.length; i += CHUNK_SIZE) {
         const chunk = validProcessedFiles.slice(i, i + CHUNK_SIZE);
@@ -504,6 +280,7 @@ export default function BatchEvaluation() {
           labels.push(item.label);
         }
 
+        formData.append("ser_model_id", String(selectedModelId));
         formData.append("labels_json", JSON.stringify(labels));
         formData.append("models_str", JSON.stringify(selectedFolds));
 
@@ -515,15 +292,6 @@ export default function BatchEvaluation() {
         const payload = await response.json();
 
         if (!response.ok || !payload.success) {
-          console.error("Detail Error Laravel (422):", payload);
-          throw new Error(
-            payload.message ||
-              JSON.stringify(payload.errors) ||
-              "Evaluasi dataset gagal dijalankan pada salah satu batch.",
-          );
-        }
-        
-        if (!response.ok || !payload.success) {
           throw new Error(
             payload.message ||
               payload.detail ||
@@ -532,28 +300,29 @@ export default function BatchEvaluation() {
         }
 
         const chunkData = payload.data;
+        if (Array.isArray(chunkData.labels) && chunkData.labels.length > 0) {
+          modelLabels = chunkData.labels;
+        }
         if (chunkData.results) {
           allResults = [...allResults, ...chunkData.results];
         }
-        totalProcessed += chunkData.processed || chunk.length;
+        totalProcessed += chunkData.processed || 0;
         totalFailed += chunkData.failed || 0;
       }
 
-      // Hitung ulang metrik gabungan secara sederhana atau gunakan hasil agregat
-      // Untuk amannya, kita bangun struktur EvaluationData dari akumulasi chunk
-      const correctCount = allResults.filter((r) => r.correct === true).length;
-      const incorrectCount = allResults.filter(
+      const validRows = allResults.filter((r) => r.error === null);
+      const correctCount = validRows.filter((r) => r.correct === true).length;
+      const incorrectCount = validRows.filter(
         (r) => r.correct === false,
       ).length;
       const accuracyVal =
-        allResults.length > 0 ? correctCount / allResults.length : 0;
+        validRows.length > 0 ? correctCount / validRows.length : 0;
 
-      // Ambil labels unik dari data
-      const uniqueLabels = Array.from(
-        new Set(validProcessedFiles.map((f) => f.label)),
-      );
+      const uniqueLabels =
+        modelLabels.length > 0
+          ? modelLabels
+          : Array.from(new Set(validRows.map((f) => f.true_label)));
 
-      // Buat confusion matrix sederhana atau struktur metrik
       const matrixSize = uniqueLabels.length;
       const confusionMatrix = Array.from({ length: matrixSize }, () =>
         Array(matrixSize).fill(0),
@@ -562,7 +331,7 @@ export default function BatchEvaluation() {
         uniqueLabels.map((l, idx) => [l, idx]),
       );
 
-      for (const row of allResults) {
+      for (const row of validRows) {
         if (
           row.true_label &&
           row.predicted_label &&
@@ -577,7 +346,7 @@ export default function BatchEvaluation() {
 
       const perClassMetrics = uniqueLabels.map((label) => {
         const idx = labelToIndex[label];
-        const support = allResults.filter((r) => r.true_label === label).length;
+        const support = validRows.filter((r) => r.true_label === label).length;
         const tp = confusionMatrix[idx][idx];
         const fp = confusionMatrix.reduce((acc, row) => acc + row[idx], 0) - tp;
         const fn = confusionMatrix[idx].reduce((acc, val) => acc + val, 0) - tp;
@@ -599,6 +368,17 @@ export default function BatchEvaluation() {
         perClassMetrics.reduce((acc, m) => acc + m.f1_score, 0) /
         (matrixSize || 1);
 
+      const totalSupport = validRows.length || 1;
+      const weightedPrecision =
+        perClassMetrics.reduce((acc, m) => acc + m.precision * m.support, 0) /
+        totalSupport;
+      const weightedRecall =
+        perClassMetrics.reduce((acc, m) => acc + m.recall * m.support, 0) /
+        totalSupport;
+      const weightedF1 =
+        perClassMetrics.reduce((acc, m) => acc + m.f1_score * m.support, 0) /
+        totalSupport;
+
       const evaluationResult: EvaluationData = {
         labels: uniqueLabels,
         selected_models: selectedFolds.map(String),
@@ -612,12 +392,12 @@ export default function BatchEvaluation() {
             f1_score: macroF1,
           },
           weighted_avg: {
-            precision: macroPrecision,
-            recall: macroRecall,
-            f1_score: macroF1,
+            precision: weightedPrecision,
+            recall: weightedRecall,
+            f1_score: weightedF1,
           },
           per_class: perClassMetrics,
-          total: allResults.length,
+          total: validRows.length,
           correct: correctCount,
           incorrect: incorrectCount,
         },
@@ -632,6 +412,7 @@ export default function BatchEvaluation() {
       setProgress("Menyimpan riwayat evaluasi ke database...");
       const metrics = evaluationResult.metrics;
       const dbPayload = {
+        ser_model_id: selectedModelId,
         total_files: metrics.total,
         correct_predictions: metrics.correct,
         incorrect_predictions: metrics.incorrect,
@@ -655,8 +436,6 @@ export default function BatchEvaluation() {
       const dbPayloadRes = await dbResponse.json();
       if (!dbResponse.ok || !dbPayloadRes.success) {
         console.error("Gagal menyimpan ke database:", dbPayloadRes);
-      } else {
-        console.log("Riwayat evaluasi berhasil disimpan ke database Laravel.");
       }
 
       setProgress("");
@@ -714,15 +493,30 @@ export default function BatchEvaluation() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-        <div className="mt-5 grid gap-4 md:grid-cols-2">
-          <label className="block rounded-lg border border-dashed border-gray-300 p-4">
-            <span className="block font-medium text-gray-800">
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-5">
+        <ModelSelectorDropdown
+          availableModels={availableModels}
+          loadingModels={loadingModels}
+          selectedModelId={selectedModelId}
+          onSelectModel={handleSelectModel}
+          selectedFolds={selectedFolds}
+          onToggleFold={toggleFold}
+          disabled={loading}
+        />
+
+        <div>
+          <label className="block rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-5 hover:border-indigo-400 transition">
+            <span className="block font-semibold text-slate-800">
               Pilih folder dataset
             </span>
-            <span className="mt-1 block text-sm text-gray-500">
-              Disarankan: pilih folder yang di dalamnya terdapat folder-folder
-              kelas.
+            <span className="mt-1 block text-xs text-slate-500">
+              Pilih folder utama yang di dalamnya terdapat subfolder kelas emosi
+              (contoh:{" "}
+              <code>
+                {activeModel?.class_labels?.join(", ") ||
+                  "Angry, Happy, Sad, ..."}
+              </code>
+              ).
             </span>
             <input
               type="file"
@@ -730,45 +524,16 @@ export default function BatchEvaluation() {
               accept="audio/*,.wav,.mp3,.ogg,.m4a,.webm,.flac"
               {...({ webkitdirectory: "", directory: "" } as object)}
               onChange={addFiles}
-              className="mt-3 block w-full text-sm text-slate-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100 cursor-pointer border border-slate-200 rounded-2xl p-1"
+              className="mt-3 block w-full cursor-pointer rounded-xl border border-slate-200 bg-white p-1 text-sm text-slate-500 file:mr-4 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
             />
           </label>
         </div>
 
-        <div className="mt-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h3 className="font-medium text-gray-800">Model yang digunakan</h3>
-            <span className="text-xs text-gray-500">
-              Ensemble harus berjumlah ganjil
-            </span>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-4">
-            {[1, 2, 3, 4, 5].map((fold) => (
-              <label
-                key={fold}
-                className="flex items-center gap-2 text-sm cursor-pointer"
-              >
-                <input
-                  type="checkbox"
-                  checked={selectedFolds.includes(fold)}
-                  onChange={() => toggleFold(fold)}
-                  disabled={
-                    loading ||
-                    (selectedFolds.length === 1 && selectedFolds.includes(fold))
-                  }
-                  className="rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
-                />
-                Fold {fold}
-              </label>
-            ))}
-          </div>
-        </div>
-
         {selectedFiles.length > 0 && (
-          <div className="mt-5 rounded-lg bg-gray-50 p-4">
+          <div className="rounded-xl bg-slate-50 p-4 border border-slate-200">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-medium text-gray-800">
-                {selectedFiles.length} file dipilih
+              <p className="text-sm font-semibold text-slate-800">
+                {selectedFiles.length} file audio dipilih
               </p>
               <button
                 type="button"
@@ -778,7 +543,7 @@ export default function BatchEvaluation() {
                   setError("");
                 }}
                 disabled={loading}
-                className="text-sm text-red-600 hover:underline"
+                className="text-xs font-medium text-red-600 hover:underline"
               >
                 Hapus semua
               </button>
@@ -787,7 +552,7 @@ export default function BatchEvaluation() {
               {Object.entries(classCounts).map(([label, count]) => (
                 <span
                   key={label}
-                  className="rounded-full bg-white px-3 py-1 text-sm text-gray-700 ring-1 ring-gray-200"
+                  className="rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-700 ring-1 ring-slate-200"
                 >
                   {label}: {count}
                 </span>
@@ -799,32 +564,32 @@ export default function BatchEvaluation() {
         {error && (
           <div
             role="alert"
-            className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700"
+            className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700"
           >
             {error}
           </div>
         )}
 
         {progress && (
-          <p className="mt-4 text-sm text-gray-600" aria-live="polite">
+          <p className="text-sm font-medium text-indigo-600" aria-live="polite">
             {progress}
           </p>
         )}
 
-        <div className="mt-5 flex flex-wrap gap-3">
+        <div className="flex flex-wrap gap-3">
           <button
             type="button"
             onClick={runEvaluation}
-            disabled={loading || selectedFiles.length === 0}
-            className="rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium text-white shadow hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            disabled={loading || selectedFiles.length === 0 || !selectedModelId}
+            className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {loading ? "Memproses..." : "Mulai Evaluasi"}
+            {loading ? "Memproses Dataset..." : "Mulai Evaluasi"}
           </button>
           {evaluation && (
             <button
               type="button"
               onClick={exportCsv}
-              className="rounded-lg border border-gray-300 px-4 py-2.5 text-sm font-medium text-gray-700 hover:bg-gray-50"
+              className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
             >
               Ekspor CSV
             </button>
@@ -852,34 +617,36 @@ export default function BatchEvaluation() {
             ].map((item) => (
               <div
                 key={item.label}
-                className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm"
+                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
               >
-                <p className="text-sm text-gray-500">{item.label}</p>
-                <p className="mt-2 text-2xl font-semibold text-gray-900">
+                <p className="text-xs font-medium text-slate-500">
+                  {item.label}
+                </p>
+                <p className="mt-1.5 text-2xl font-bold text-slate-900">
                   {item.value}
                 </p>
               </div>
             ))}
           </section>
 
-          <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-            <h3 className="text-lg font-semibold text-gray-900">
+          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <h3 className="text-lg font-semibold text-slate-900">
               Confusion Matrix
             </h3>
-            <p className="mt-1 text-sm text-gray-500">
+            <p className="mt-1 text-xs text-slate-500">
               Baris menunjukkan true label; kolom menunjukkan hasil prediksi.
             </p>
             <div className="mt-4 overflow-x-auto">
-              <table className="min-w-full border-collapse text-center text-sm">
+              <table className="min-w-full border-collapse text-center text-xs">
                 <thead>
                   <tr>
-                    <th className="border border-gray-200 bg-gray-50 p-3">
+                    <th className="border border-slate-200 bg-slate-50 p-2.5">
                       True \ Prediksi
                     </th>
                     {metrics.labels.map((label) => (
                       <th
                         key={label}
-                        className="border border-gray-200 bg-gray-50 p-3"
+                        className="border border-slate-200 bg-slate-50 p-2.5"
                       >
                         {label}
                       </th>
@@ -889,18 +656,18 @@ export default function BatchEvaluation() {
                 <tbody>
                   {metrics.confusion_matrix.map((row, rowIndex) => (
                     <tr key={metrics.labels[rowIndex]}>
-                      <th className="border border-gray-200 bg-gray-50 p-3 text-left">
+                      <th className="border border-slate-200 bg-slate-50 p-2.5 text-left">
                         {metrics.labels[rowIndex]}
                       </th>
                       {row.map((count, columnIndex) => (
                         <td
                           key={`${rowIndex}-${columnIndex}`}
-                          className={`border border-gray-200 p-3 ${
+                          className={`border border-slate-200 p-2.5 ${
                             rowIndex === columnIndex
-                              ? "bg-green-50 font-semibold text-green-800"
+                              ? "bg-emerald-50 font-semibold text-emerald-800"
                               : count > 0
                                 ? "bg-red-50 text-red-700"
-                                : "text-gray-600"
+                                : "text-slate-600"
                           }`}
                         >
                           {count}
@@ -910,95 +677,93 @@ export default function BatchEvaluation() {
                   ))}
                 </tbody>
               </table>
-              {/* Bagian Penjabaran Kesalahan Prediksi (Menggunakan wrongPredictions & failedPredictions) */}
-              <div className="grid gap-6 lg:grid-cols-2">
-                {/* Tabel File yang Salah Prediksi */}
-                <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-                  <h3 className="text-lg font-semibold text-gray-900">
-                    File Salah Prediksi ({wrongPredictions.length})
-                  </h3>
-                  <p className="mt-1 text-sm text-gray-500">
-                    Daftar file audio yang tebakan AI-nya tidak sesuai dengan
-                    label asli.
-                  </p>
-                  <div className="mt-4 max-h-64 overflow-y-auto">
-                    {wrongPredictions.length === 0 ? (
-                      <p className="text-sm text-green-600">
-                        Tidak ada kesalahan prediksi!
-                      </p>
-                    ) : (
-                      <table className="min-w-full border-collapse text-left text-xs">
-                        <thead>
-                          <tr className="border-b bg-gray-50">
-                            <th className="p-2">Filename</th>
-                            <th className="p-2">True Label</th>
-                            <th className="p-2">Predicted</th>
-                            <th className="p-2">Confidence</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {wrongPredictions.map((row, idx) => (
-                            <tr key={idx} className="border-b hover:bg-gray-50">
-                              <td className="p-2 font-medium text-gray-800">
-                                {row.filename}
-                              </td>
-                              <td className="p-2 text-blue-600">
-                                {row.true_label}
-                              </td>
-                              <td className="p-2 text-red-600">
-                                {row.predicted_label ?? "-"}
-                              </td>
-                              <td className="p-2">
-                                {row.confidence
-                                  ? `${(row.confidence * 100).toFixed(1)}%`
-                                  : "-"}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-                  </div>
-                </section>
-
-                {/* Tabel File yang Gagal Diproses */}
-                <section className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
-                  <h3 className="text-lg font-semibold text-gray-900">
-                    File Gagal Diproses ({failedPredictions.length})
-                  </h3>
-                  <p className="mt-1 text-sm text-gray-500">
-                    Daftar file yang mengalami error sistem saat inferensi.
-                  </p>
-                  <div className="mt-4 max-h-64 overflow-y-auto">
-                    {failedPredictions.length === 0 ? (
-                      <p className="text-sm text-green-600">
-                        Semua file berhasil diproses!
-                      </p>
-                    ) : (
-                      <table className="min-w-full border-collapse text-left text-xs">
-                        <thead>
-                          <tr className="border-b bg-gray-50">
-                            <th className="p-2">Filename</th>
-                            <th className="p-2">Error Message</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {failedPredictions.map((row, idx) => (
-                            <tr key={idx} className="border-b hover:bg-gray-50">
-                              <td className="p-2 font-medium text-gray-800">
-                                {row.filename}
-                              </td>
-                              <td className="p-2 text-red-600">{row.error}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    )}
-                  </div>
-                </section>
-              </div>
             </div>
           </section>
+
+          {/* Penjabaran Kesalahan & File Gagal di Luar Kontainer Scroll */}
+          <div className="grid gap-6 lg:grid-cols-2">
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="text-base font-semibold text-slate-900">
+                File Salah Prediksi ({wrongPredictions.length})
+              </h3>
+              <p className="mt-1 text-xs text-slate-500">
+                Daftar file audio yang tebakan AI-nya tidak sesuai label asli.
+              </p>
+              <div className="mt-4 max-h-64 overflow-y-auto">
+                {wrongPredictions.length === 0 ? (
+                  <p className="text-sm text-emerald-600">
+                    Tidak ada kesalahan prediksi!
+                  </p>
+                ) : (
+                  <table className="min-w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b bg-slate-50">
+                        <th className="p-2">Filename</th>
+                        <th className="p-2">True Label</th>
+                        <th className="p-2">Predicted</th>
+                        <th className="p-2">Confidence</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {wrongPredictions.map((row, idx) => (
+                        <tr key={idx} className="border-b hover:bg-slate-50">
+                          <td className="p-2 font-medium text-slate-800">
+                            {row.filename}
+                          </td>
+                          <td className="p-2 text-indigo-600">
+                            {row.true_label}
+                          </td>
+                          <td className="p-2 text-red-600">
+                            {row.predicted_label ?? "-"}
+                          </td>
+                          <td className="p-2">
+                            {row.confidence !== null
+                              ? `${(row.confidence * 100).toFixed(1)}%`
+                              : "-"}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <h3 className="text-base font-semibold text-slate-900">
+                File Gagal Diproses ({failedPredictions.length})
+              </h3>
+              <p className="mt-1 text-xs text-slate-500">
+                Daftar file yang mengalami error saat prapemrosesan/inferensi.
+              </p>
+              <div className="mt-4 max-h-64 overflow-y-auto">
+                {failedPredictions.length === 0 ? (
+                  <p className="text-sm text-emerald-600">
+                    Semua file berhasil diproses!
+                  </p>
+                ) : (
+                  <table className="min-w-full border-collapse text-left text-xs">
+                    <thead>
+                      <tr className="border-b bg-slate-50">
+                        <th className="p-2">Filename</th>
+                        <th className="p-2">Error Message</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {failedPredictions.map((row, idx) => (
+                        <tr key={idx} className="border-b hover:bg-slate-50">
+                          <td className="p-2 font-medium text-slate-800">
+                            {row.filename}
+                          </td>
+                          <td className="p-2 text-red-600">{row.error}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </section>
+          </div>
         </>
       )}
     </div>

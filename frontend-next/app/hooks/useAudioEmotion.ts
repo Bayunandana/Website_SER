@@ -2,10 +2,14 @@
 
 import { useRef, useState, useEffect, type ChangeEvent } from "react";
 import { convertAudioToWav } from "@/app/lib/audioUtils";
-import { predictEmotion, type PredictionResult } from "@/app/lib/api";
+import {
+  fetchAvailableModels,
+  predictEmotion,
+  type PredictionResult,
+  type SerModel,
+} from "@/app/lib/api";
 
 export type InputMode = "upload" | "record";
-export type MainTab = "single" | "batch";
 
 export function useAudioEmotion() {
   const [inputMode, setInputMode] = useState<InputMode>("upload");
@@ -13,19 +17,76 @@ export function useAudioEmotion() {
   const [recordedUrl, setRecordedUrl] = useState<string | null>(null);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
   const [file, setFile] = useState<File | null>(null);
-  const [selectedModels, setSelectedModels] = useState<number[]>([1]);
-  const [isOpen, setIsOpen] = useState(false);
+
+  const [availableModels, setAvailableModels] = useState<SerModel[]>([]);
+  const [loadingModels, setLoadingModels] = useState(true);
+  const [selectedModelId, setSelectedModelId] = useState<number | null>(null);
+  const [selectedFolds, setSelectedFolds] = useState<number[]>([]);
+
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<PredictionResult | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [mainTab, setMainTab] = useState<MainTab>("single");
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const chunksRef = useRef<Blob[]>([]);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
-  const dropdownRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    // setLoadingModels(true);
+
+    fetchAvailableModels()
+      .then((models) => {
+        if (!active) return;
+        setAvailableModels(models);
+        if (models.length > 0) {
+          const firstModel = models[0];
+          setSelectedModelId(firstModel.id);
+          if (firstModel.files.length > 0) {
+            setSelectedFolds([firstModel.files[0].fold_number]);
+          }
+        }
+      })
+      .catch((err) => {
+        if (!active) return;
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Gagal memuat daftar model dari server.",
+        );
+      })
+      .finally(() => {
+        if (active) setLoadingModels(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleSelectModel = (modelId: number) => {
+    setSelectedModelId(modelId);
+    const found = availableModels.find((m) => m.id === modelId);
+    if (found && found.files.length > 0) {
+      setSelectedFolds([found.files[0].fold_number]);
+    } else {
+      setSelectedFolds([]);
+    }
+    setResult(null);
+    setError(null);
+  };
+
+  const toggleFoldSelection = (foldNum: number) => {
+    if (selectedFolds.includes(foldNum)) {
+      if (selectedFolds.length === 1) return;
+      setSelectedFolds(selectedFolds.filter((m) => m !== foldNum));
+    } else {
+      setSelectedFolds([...selectedFolds, foldNum].sort((a, b) => a - b));
+    }
+    setError(null);
+  };
 
   const clearRecordingTimer = () => {
     if (timerRef.current !== null) {
@@ -45,19 +106,6 @@ export function useAudioEmotion() {
       return null;
     });
   };
-
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(event.target as Node)
-      ) {
-        setIsOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
 
   useEffect(() => {
     return () => {
@@ -81,12 +129,22 @@ export function useAudioEmotion() {
     clearRecordedUrl();
 
     try {
-      const wavBlob = await convertAudioToWav(selectedFile);
-      const baseName = selectedFile.name.replace(/\.[^.]+$/, "");
-      const wavFile = new File([wavBlob], `${baseName || "audio"}.wav`, {
-        type: "audio/wav",
-      });
-      setFile(wavFile);
+      if (/\.wav$/i.test(selectedFile.name)) {
+        setFile(selectedFile);
+      } else {
+        const wavBlob = await convertAudioToWav(selectedFile);
+        const baseName = selectedFile.name.replace(/\.[^.]+$/, "");
+        const wavFile = new File([wavBlob], `${baseName || "audio"}.wav`, {
+          type: "audio/wav",
+        });
+        setFile(wavFile);
+      }
+      // const wavBlob = await convertAudioToWav(selectedFile);
+      // const baseName = selectedFile.name.replace(/\.[^.]+$/, "");
+      // const wavFile = new File([wavBlob], `${baseName || "audio"}.wav`, {
+      //   type: "audio/wav",
+      // });
+      // setFile(wavFile);
     } catch (err) {
       console.error("Konversi audio gagal:", err);
       setFile(null);
@@ -94,16 +152,6 @@ export function useAudioEmotion() {
         `Audio "${selectedFile.name}" tidak dapat dibaca browser. Gunakan format WAV/MP3 yang valid.`,
       );
     }
-  };
-
-  const toggleModelSelection = (foldNum: number) => {
-    if (selectedModels.includes(foldNum)) {
-      if (selectedModels.length === 1) return;
-      setSelectedModels(selectedModels.filter((m) => m !== foldNum));
-    } else {
-      setSelectedModels([...selectedModels, foldNum].sort((a, b) => a - b));
-    }
-    setError(null);
   };
 
   const startRecording = async () => {
@@ -137,60 +185,11 @@ export function useAudioEmotion() {
 
       mediaRecorderRef.current = recorder;
 
-      // recorder.ondataavailable = (event) => {
-      //   if (event.data.size > 0) chunksRef.current.push(event.data);
-      // };
-
       recorder.ondataavailable = (event) => {
         if (event.data.size > 0) {
           chunksRef.current.push(event.data);
-          console.log("Chunk audio terekam, ukuran:", event.data.size);
         }
       };
-
-      // recorder.onstop = async () => {
-      //   const recordedBlob = new Blob(chunksRef.current, {
-      //     type: recorder.mimeType || "audio/webm",
-      //   });
-
-      //   try {
-      //     if (recordedBlob.size === 0) {
-      //       throw new Error("Rekaman kosong.");
-      //     }
-
-      //     // Konversi langsung ke WAV untuk AI sekaligus untuk pemutar audio
-      //     const wavBlob = await convertAudioToWav(recordedBlob);
-      //     console.log("Ukuran Blob WAV:", wavBlob.size);
-
-      //     const recordedFile = new File(
-      //       [wavBlob],
-      //       `ser-recording-${Date.now()}.wav`,
-      //       { type: "audio/wav" },
-      //     );
-
-      //     setFile(recordedFile);
-
-      //     // Buat URL objek khusus dari wavBlob agar bisa diputar browser
-      //     const nextUrl = URL.createObjectURL(wavBlob);
-      //     setRecordedUrl((previousUrl) => {
-      //       if (previousUrl) {
-      //         URL.revokeObjectURL(previousUrl);
-      //       }
-      //       return nextUrl;
-      //     });
-
-      //     setResult(null);
-      //     setError(null);
-      //   } catch (err) {
-      //     console.error("Konversi rekaman gagal:", err);
-      //     setFile(null);
-      //     setError("Rekaman dibuat, tetapi gagal dikonversi menjadi WAV.");
-      //   } finally {
-      //     releaseStream();
-      //     clearRecordingTimer();
-      //     setIsRecording(false);
-      //   }
-      // };
 
       recorder.onstop = async () => {
         const recordedBlob = new Blob(chunksRef.current, {
@@ -202,16 +201,12 @@ export function useAudioEmotion() {
             throw new Error("Rekaman kosong.");
           }
 
-          // 1. Buat URL untuk PEMUTAR AUDIO browser dari blob mentah (agar ada suaranya)
           const nextUrl = URL.createObjectURL(recordedBlob);
           setRecordedUrl((previousUrl) => {
-            if (previousUrl) {
-              URL.revokeObjectURL(previousUrl);
-            }
+            if (previousUrl) URL.revokeObjectURL(previousUrl);
             return nextUrl;
           });
 
-          // 2. Konversi ke WAV untuk dikirim ke Backend AI
           const wavBlob = await convertAudioToWav(recordedBlob);
           const recordedFile = new File(
             [wavBlob],
@@ -256,11 +251,19 @@ export function useAudioEmotion() {
 
   const handleSubmitPrediction = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!selectedModelId) {
+      setError("Pilih model AI terlebih dahulu.");
+      return;
+    }
     if (!file) {
       setError("Silakan pilih atau rekam file audio terlebih dahulu.");
       return;
     }
-    if (selectedModels.length > 1 && selectedModels.length % 2 === 0) {
+    if (selectedFolds.length === 0) {
+      setError("Pilih minimal 1 fold model.");
+      return;
+    }
+    if (selectedFolds.length > 1 && selectedFolds.length % 2 === 0) {
       setError("Jumlah fold ensemble harus ganjil (misal: 3 atau 5 model).");
       return;
     }
@@ -270,7 +273,11 @@ export function useAudioEmotion() {
     setResult(null);
 
     try {
-      const prediction = await predictEmotion(file, selectedModels);
+      const prediction = await predictEmotion(
+        file,
+        selectedModelId,
+        selectedFolds,
+      );
       setResult(prediction);
     } catch (err: unknown) {
       setError(
@@ -291,17 +298,16 @@ export function useAudioEmotion() {
     recordingSeconds,
     file,
     setFile,
-    selectedModels,
-    toggleModelSelection,
-    isOpen,
-    setIsOpen,
+    availableModels,
+    loadingModels,
+    selectedModelId,
+    handleSelectModel,
+    selectedFolds,
+    toggleFoldSelection,
     loading,
     result,
     error,
     setError,
-    mainTab,
-    setMainTab,
-    dropdownRef,
     fileInputRef,
     startRecording,
     stopRecording,
