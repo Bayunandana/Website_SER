@@ -24,10 +24,10 @@ class DatabaseSeeder extends Seeder
         // ]);
 
         User::updateOrCreate(
-            ['email' => 'admin@ser.local'],
+            ['email' => 'bagus.sebali@student.undiksha.ac.id'],
             [
                 'name' => 'Administrator SER',
-                'password' => Hash::make('admin12345'),
+                'password' => Hash::make('Bagus.sebali.34'),
                 'role' => 'admin',
             ]
         );
