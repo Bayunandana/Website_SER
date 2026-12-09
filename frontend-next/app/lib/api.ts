@@ -1,7 +1,16 @@
 import axios from "axios";
 
-export const API_URL =
+export const DEFAULT_API_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+
+export function getApiUrl(): string {
+  if (typeof window !== "undefined") {
+    return `http://${window.location.hostname}:8000`;
+  }
+  return DEFAULT_API_URL;
+}
+
+export const API_URL = getApiUrl();
 
 export interface SerModelFile {
   id: number;
@@ -29,7 +38,7 @@ export interface PredictionResult {
 }
 
 export async function fetchAvailableModels(): Promise<SerModel[]> {
-  const response = await axios.get(`${API_URL}/api/models`);
+  const response = await axios.get(`${getApiUrl()}/api/models`);
   if (!response.data?.success || !Array.isArray(response.data?.data)) {
     throw new Error("Gagal mengambil daftar model AI dari server.");
   }
@@ -46,7 +55,7 @@ export async function predictEmotion(
   formData.append("ser_model_id", String(serModelId));
   formData.append("models_str", JSON.stringify(selectedFolds));
 
-  const response = await axios.post(`${API_URL}/api/predict-emotion`, formData);
+  const response = await axios.post(`${getApiUrl()}/api/predict-emotion`, formData);
   const prediction = response.data?.data;
 
   if (!prediction?.emotion) {

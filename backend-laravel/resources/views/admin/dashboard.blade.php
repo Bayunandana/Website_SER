@@ -1,6 +1,6 @@
 @extends('layouts.admin')
 
-@section('title', 'Dashboard Admin — SER Platform')
+@section('title', 'Dashboard Admin')
 
 @section('content')
 <div class="mb-6">

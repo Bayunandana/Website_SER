@@ -2,7 +2,11 @@
 
 import { useEffect, useMemo, useState, type ChangeEvent } from "react";
 import { convertAudioToWav } from "@/app/lib/audioUtils";
-import { API_URL, fetchAvailableModels, type SerModel } from "@/app/lib/api";
+import {
+  API_URL,
+  fetchAvailableModels,
+  type SerModel,
+} from "@/app/lib/api";
 import ModelSelectorDropdown from "./ModelSelectorDropdown";
 
 type BatchRow = {
@@ -82,7 +86,6 @@ export default function BatchEvaluation() {
 
   useEffect(() => {
     let active = true;
-    // setLoadingModels(true);
 
     fetchAvailableModels()
       .then((models) => {
@@ -223,7 +226,7 @@ export default function BatchEvaluation() {
         }
 
         setProgress(
-          `Mengonversi audio ${index + 1} dari ${selectedFiles.length}: ${file.name}`,
+          `Menyiapkan audio ${index + 1} dari ${selectedFiles.length}: ${file.name}`,
         );
 
         try {
@@ -238,13 +241,6 @@ export default function BatchEvaluation() {
             );
             validProcessedFiles.push({ file: wavFile, label });
           }
-          // const wav = await convertAudioToWav(file);
-          // const wavFile = new File(
-          //   [wav],
-          //   file.name.replace(/\.[^.]+$/, "") + ".wav",
-          //   { type: "audio/wav" },
-          // );
-          // validProcessedFiles.push({ file: wavFile, label });
         } catch (err) {
           console.warn(
             `Gagal mendecode file ${file.name}, melewati file ini.`,
@@ -408,7 +404,6 @@ export default function BatchEvaluation() {
 
       setEvaluation(evaluationResult);
 
-      // Simpan riwayat evaluasi ke Database Laravel
       setProgress("Menyimpan riwayat evaluasi ke database...");
       const metrics = evaluationResult.metrics;
       const dbPayload = {
@@ -492,8 +487,8 @@ export default function BatchEvaluation() {
     evaluation?.results.filter((row) => row.error !== null) ?? [];
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm space-y-5">
+    <div className="space-y-5 sm:space-y-6">
+      <section className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:space-y-5 sm:p-6">
         <ModelSelectorDropdown
           availableModels={availableModels}
           loadingModels={loadingModels}
@@ -505,14 +500,14 @@ export default function BatchEvaluation() {
         />
 
         <div>
-          <label className="block rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-5 hover:border-indigo-400 transition">
-            <span className="block font-semibold text-slate-800">
+          <label className="block rounded-2xl border border-dashed border-slate-300 bg-slate-50/50 p-4 transition hover:border-indigo-400 sm:p-5">
+            <span className="block text-sm font-semibold text-slate-800 sm:text-base">
               Pilih folder dataset
             </span>
-            <span className="mt-1 block text-xs text-slate-500">
-              Pilih folder utama yang di dalamnya terdapat subfolder kelas emosi
-              (contoh:{" "}
-              <code>
+            <span className="mt-1 block text-xs leading-relaxed text-slate-500">
+              Pilih folder utama yang di dalamnya terdapat subfolder kelas
+              emosi (contoh:{" "}
+              <code className="break-words">
                 {activeModel?.class_labels?.join(", ") ||
                   "Angry, Happy, Sad, ..."}
               </code>
@@ -524,13 +519,13 @@ export default function BatchEvaluation() {
               accept="audio/*,.wav,.mp3,.ogg,.m4a,.webm,.flac"
               {...({ webkitdirectory: "", directory: "" } as object)}
               onChange={addFiles}
-              className="mt-3 block w-full cursor-pointer rounded-xl border border-slate-200 bg-white p-1 text-sm text-slate-500 file:mr-4 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100"
+              className="mt-3 block w-full cursor-pointer rounded-xl border border-slate-200 bg-white p-1 text-xs text-slate-500 file:mr-3 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-3.5 file:py-2 file:text-xs file:font-semibold file:text-indigo-700 hover:file:bg-indigo-100 sm:text-sm sm:file:mr-4 sm:file:px-4 sm:file:text-sm"
             />
           </label>
         </div>
 
         {selectedFiles.length > 0 && (
-          <div className="rounded-xl bg-slate-50 p-4 border border-slate-200">
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5 sm:p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm font-semibold text-slate-800">
                 {selectedFiles.length} file audio dipilih
@@ -548,11 +543,11 @@ export default function BatchEvaluation() {
                 Hapus semua
               </button>
             </div>
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mt-3 flex flex-wrap gap-1.5 sm:gap-2">
               {Object.entries(classCounts).map(([label, count]) => (
                 <span
                   key={label}
-                  className="rounded-full bg-white px-3 py-1 text-xs font-medium text-slate-700 ring-1 ring-slate-200"
+                  className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-700 ring-1 ring-slate-200 sm:px-3"
                 >
                   {label}: {count}
                 </span>
@@ -564,24 +559,27 @@ export default function BatchEvaluation() {
         {error && (
           <div
             role="alert"
-            className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-sm text-red-700"
+            className="rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-700 sm:text-sm"
           >
             {error}
           </div>
         )}
 
         {progress && (
-          <p className="text-sm font-medium text-indigo-600" aria-live="polite">
+          <p
+            className="break-words text-xs font-medium text-indigo-600 sm:text-sm"
+            aria-live="polite"
+          >
             {progress}
           </p>
         )}
 
-        <div className="flex flex-wrap gap-3">
+        <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:gap-3">
           <button
             type="button"
             onClick={runEvaluation}
             disabled={loading || selectedFiles.length === 0 || !selectedModelId}
-            className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="w-full rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
           >
             {loading ? "Memproses Dataset..." : "Mulai Evaluasi"}
           </button>
@@ -589,7 +587,7 @@ export default function BatchEvaluation() {
             <button
               type="button"
               onClick={exportCsv}
-              className="rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="w-full rounded-xl border border-slate-300 px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 sm:w-auto"
             >
               Ekspor CSV
             </button>
@@ -617,36 +615,37 @@ export default function BatchEvaluation() {
             ].map((item) => (
               <div
                 key={item.label}
-                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+                className="rounded-2xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-4"
               >
-                <p className="text-xs font-medium text-slate-500">
+                <p className="text-[11px] font-medium text-slate-500 sm:text-xs">
                   {item.label}
                 </p>
-                <p className="mt-1.5 text-2xl font-bold text-slate-900">
+                <p className="mt-1 text-lg font-bold text-slate-900 sm:mt-1.5 sm:text-2xl">
                   {item.value}
                 </p>
               </div>
             ))}
           </section>
 
-          <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <h3 className="text-lg font-semibold text-slate-900">
+          <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
+            <h3 className="text-base font-semibold text-slate-900 sm:text-lg">
               Confusion Matrix
             </h3>
             <p className="mt-1 text-xs text-slate-500">
-              Baris menunjukkan true label; kolom menunjukkan hasil prediksi.
+              Baris menunjukkan true label; kolom menunjukkan hasil prediksi
+              (geser ke samping pada layar kecil).
             </p>
-            <div className="mt-4 overflow-x-auto">
+            <div className="mt-4 overflow-x-auto rounded-lg border border-slate-200">
               <table className="min-w-full border-collapse text-center text-xs">
                 <thead>
                   <tr>
-                    <th className="border border-slate-200 bg-slate-50 p-2.5">
+                    <th className="sticky left-0 z-10 border-b border-r border-slate-200 bg-slate-50 p-2.5 text-left whitespace-nowrap">
                       True \ Prediksi
                     </th>
                     {metrics.labels.map((label) => (
                       <th
                         key={label}
-                        className="border border-slate-200 bg-slate-50 p-2.5"
+                        className="border-b border-r border-slate-200 bg-slate-50 p-2.5 whitespace-nowrap last:border-r-0"
                       >
                         {label}
                       </th>
@@ -656,13 +655,13 @@ export default function BatchEvaluation() {
                 <tbody>
                   {metrics.confusion_matrix.map((row, rowIndex) => (
                     <tr key={metrics.labels[rowIndex]}>
-                      <th className="border border-slate-200 bg-slate-50 p-2.5 text-left">
+                      <th className="sticky left-0 z-10 border-b border-r border-slate-200 bg-slate-50 p-2.5 text-left whitespace-nowrap">
                         {metrics.labels[rowIndex]}
                       </th>
                       {row.map((count, columnIndex) => (
                         <td
                           key={`${rowIndex}-${columnIndex}`}
-                          className={`border border-slate-200 p-2.5 ${
+                          className={`border-b border-r border-slate-200 p-2.5 last:border-r-0 ${
                             rowIndex === columnIndex
                               ? "bg-emerald-50 font-semibold text-emerald-800"
                               : count > 0
@@ -680,16 +679,16 @@ export default function BatchEvaluation() {
             </div>
           </section>
 
-          {/* Penjabaran Kesalahan & File Gagal di Luar Kontainer Scroll */}
-          <div className="grid gap-6 lg:grid-cols-2">
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          {/* Penjabaran Kesalahan & File Gagal */}
+          <div className="grid gap-4 sm:gap-6 lg:grid-cols-2">
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
               <h3 className="text-base font-semibold text-slate-900">
                 File Salah Prediksi ({wrongPredictions.length})
               </h3>
               <p className="mt-1 text-xs text-slate-500">
                 Daftar file audio yang tebakan AI-nya tidak sesuai label asli.
               </p>
-              <div className="mt-4 max-h-64 overflow-y-auto">
+              <div className="mt-4 max-h-64 overflow-x-auto overflow-y-auto">
                 {wrongPredictions.length === 0 ? (
                   <p className="text-sm text-emerald-600">
                     Tidak ada kesalahan prediksi!
@@ -697,7 +696,7 @@ export default function BatchEvaluation() {
                 ) : (
                   <table className="min-w-full border-collapse text-left text-xs">
                     <thead>
-                      <tr className="border-b bg-slate-50">
+                      <tr className="border-b bg-slate-50 whitespace-nowrap">
                         <th className="p-2">Filename</th>
                         <th className="p-2">True Label</th>
                         <th className="p-2">Predicted</th>
@@ -710,13 +709,13 @@ export default function BatchEvaluation() {
                           <td className="p-2 font-medium text-slate-800">
                             {row.filename}
                           </td>
-                          <td className="p-2 text-indigo-600">
+                          <td className="p-2 whitespace-nowrap text-indigo-600">
                             {row.true_label}
                           </td>
-                          <td className="p-2 text-red-600">
+                          <td className="p-2 whitespace-nowrap text-red-600">
                             {row.predicted_label ?? "-"}
                           </td>
-                          <td className="p-2">
+                          <td className="p-2 whitespace-nowrap">
                             {row.confidence !== null
                               ? `${(row.confidence * 100).toFixed(1)}%`
                               : "-"}
@@ -729,14 +728,14 @@ export default function BatchEvaluation() {
               </div>
             </section>
 
-            <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
               <h3 className="text-base font-semibold text-slate-900">
                 File Gagal Diproses ({failedPredictions.length})
               </h3>
               <p className="mt-1 text-xs text-slate-500">
                 Daftar file yang mengalami error saat prapemrosesan/inferensi.
               </p>
-              <div className="mt-4 max-h-64 overflow-y-auto">
+              <div className="mt-4 max-h-64 overflow-x-auto overflow-y-auto">
                 {failedPredictions.length === 0 ? (
                   <p className="text-sm text-emerald-600">
                     Semua file berhasil diproses!
@@ -744,7 +743,7 @@ export default function BatchEvaluation() {
                 ) : (
                   <table className="min-w-full border-collapse text-left text-xs">
                     <thead>
-                      <tr className="border-b bg-slate-50">
+                      <tr className="border-b bg-slate-50 whitespace-nowrap">
                         <th className="p-2">Filename</th>
                         <th className="p-2">Error Message</th>
                       </tr>

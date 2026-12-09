@@ -13,17 +13,17 @@ const EMOTION_CLASSES = [
 
 export default function WelcomePage() {
   return (
-    <main className="mx-auto max-w-6xl px-6 py-12">
+    <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-12">
       {/* Hero Section */}
-      <section className="rounded-3xl border border-slate-200 bg-white p-8 md:p-12 shadow-sm">
+      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:rounded-3xl sm:p-8 md:p-12">
         <div className="max-w-3xl">
-          <span className="inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3.5 py-1 text-xs font-semibold text-indigo-700">
+          <span className="inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1 text-xs font-semibold text-indigo-700">
             <Cpu size={14} /> Hybrid CNN + Transformer Architecture
           </span>
-          <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-slate-900 sm:text-4xl">
+          <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl md:text-4xl">
             Pengenalan Emosi Manusia Melalui Suara
           </h1>
-          <p className="mt-4 text-base leading-relaxed text-slate-600">
+          <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:mt-4 sm:text-base">
             Platform analisis emosi sinyal ucapan menggunakan ekstraksi fitur{" "}
             <strong>Mel-Spectrogram, Delta, dan Delta-2</strong> (16 kHz, 4
             detik) yang diklasifikasikan oleh model{" "}
@@ -31,10 +31,10 @@ export default function WelcomePage() {
             dengan dukungan <em>Ensemble Soft Voting</em>.
           </p>
 
-          <div className="mt-8 flex flex-wrap gap-4">
+          <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row sm:flex-wrap sm:gap-4">
             <Link
               href="/detect"
-              className="inline-flex items-center gap-2 rounded-2xl bg-indigo-600 px-6 py-3.5 text-sm font-semibold text-white shadow-md transition hover:bg-indigo-700"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-6 py-3.5 text-sm font-semibold text-white shadow-md transition hover:bg-indigo-700 sm:w-auto"
             >
               <Mic size={18} />
               Mulai Pengenalan Emosi
@@ -42,7 +42,7 @@ export default function WelcomePage() {
             </Link>
             <Link
               href="/batch"
-              className="inline-flex items-center gap-2 rounded-2xl border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-slate-300 bg-white px-6 py-3.5 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:w-auto"
             >
               <FolderKanban size={18} />
               Analisis Banyak Audio (Dataset)
@@ -52,12 +52,12 @@ export default function WelcomePage() {
       </section>
 
       {/* Fitur Utama */}
-      <section className="mt-10 grid gap-6 md:grid-cols-2">
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="mt-6 grid gap-4 sm:mt-10 sm:gap-6 md:grid-cols-2">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
             <Mic size={22} />
           </div>
-          <h2 className="mt-4 text-lg font-bold text-slate-900">
+          <h2 className="mt-4 text-base font-bold text-slate-900 sm:text-lg">
             1. Pengenalan Emosi Audio Tunggal
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
@@ -74,11 +74,11 @@ export default function WelcomePage() {
           </Link>
         </div>
 
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
           <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
             <Layers size={22} />
           </div>
-          <h2 className="mt-4 text-lg font-bold text-slate-900">
+          <h2 className="mt-4 text-base font-bold text-slate-900 sm:text-lg">
             2. Analisis Banyak Audio &amp; Evaluasi Dataset
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-slate-600">
@@ -97,11 +97,11 @@ export default function WelcomePage() {
       </section>
 
       {/* Daftar Kelas Emosi */}
-      <section className="mt-10 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+      <section className="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:mt-10 sm:p-6">
         <h2 className="text-base font-bold text-slate-900">
           7 Kelas Emosi yang Didukung Model Standar
         </h2>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {EMOTION_CLASSES.map((item) => (
             <div
               key={item.name}

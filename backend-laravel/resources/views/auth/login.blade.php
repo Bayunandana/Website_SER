@@ -3,7 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Login Admin — SER Platform</title>
+    <title>Login Admin SER</title>
+    <link rel="icon" type="image/svg+xml" href="/icon.svg?v=2">
+    <link rel="shortcut icon" href="/icon.svg?v=2">
     <script src="https://cdn.tailwindcss.com"></script>
 </head>
 <body class="min-h-screen bg-slate-100 flex items-center justify-center p-4">

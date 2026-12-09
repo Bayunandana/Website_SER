@@ -1,6 +1,6 @@
 @extends('layouts.admin')
 
-@section('title', 'Tambah Model Baru — SER Platform')
+@section('title', 'Tambah Model Baru')
 
 @section('content')
 <div class="mb-6">
@@ -47,7 +47,7 @@
             <div>
                 <label class="block text-sm font-medium text-slate-700 mb-1">Unggah `class_indices.json` (Opsional)</label>
                 <input type="file" name="class_indices_file" accept=".json"
-                    class="block w-full rounded-xl border border-slate-300 p-2 text-xs text-slate-600">
+                    class="block w-full rounded-xl border border-slate-300 p-2 text-sm text-slate-600 file:mr-4 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:text-xs file:font-semibold file:text-indigo-700">
             </div>
             <div>
                 <label class="block text-sm font-medium text-slate-700 mb-1">Atau Urutan Label Kelas (Pisahkan Koma)</label>

@@ -22,8 +22,11 @@ export default function ModelSelectorDropdown({
   onToggleFold,
   disabled = false,
 }: ModelSelectorDropdownProps) {
-  const [isOpen, setIsOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const [isModelOpen, setIsModelOpen] = useState(false);
+  const [isFoldOpen, setIsFoldOpen] = useState(false);
+
+  const modelDropdownRef = useRef<HTMLDivElement>(null);
+  const foldDropdownRef = useRef<HTMLDivElement>(null);
 
   const activeModel =
     availableModels.find((m) => m.id === selectedModelId) ?? null;
@@ -31,11 +34,18 @@ export default function ModelSelectorDropdown({
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
+      const target = event.target as Node;
       if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(event.target as Node)
+        modelDropdownRef.current &&
+        !modelDropdownRef.current.contains(target)
       ) {
-        setIsOpen(false);
+        setIsModelOpen(false);
+      }
+      if (
+        foldDropdownRef.current &&
+        !foldDropdownRef.current.contains(target)
+      ) {
+        setIsFoldOpen(false);
       }
     };
     document.addEventListener("mousedown", handleClickOutside);
@@ -61,35 +71,114 @@ export default function ModelSelectorDropdown({
 
   return (
     <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50/70 p-4">
-      {/* Pilihan Model Utama */}
-      <div>
+      {/* Dropdown Kustom Pilihan Model Utama */}
+      <div className="relative" ref={modelDropdownRef}>
         <label className="mb-1.5 block text-sm font-medium text-slate-700">
           Pilih Model AI:
         </label>
-        <select
-          value={selectedModelId ?? ""}
-          onChange={(e) => onSelectModel(Number(e.target.value))}
+
+        <button
+          type="button"
           disabled={disabled}
-          className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm font-medium text-slate-800 shadow-sm focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-200 disabled:opacity-60"
+          onClick={() => {
+            setIsModelOpen((open) => !open);
+            setIsFoldOpen(false);
+          }}
+          className="flex w-full cursor-pointer touch-manipulation items-center justify-between rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-left text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
         >
-          {availableModels.map((model) => (
-            <option key={model.id} value={model.id}>
-              {model.name}{" "}
-              {model.architecture ? `(${model.architecture})` : ""} —{" "}
-              {model.files.length} Fold
-            </option>
-          ))}
-        </select>
+          <span className="truncate pr-2">
+            {activeModel
+              ? `${activeModel.name}${activeModel.architecture ? ` (${activeModel.architecture})` : ""} — ${activeModel.files.length} Fold`
+              : "Pilih model AI..."}
+          </span>
+
+          <svg
+            className={`h-4 w-4 shrink-0 text-slate-500 transition-transform duration-200 ${
+              isModelOpen ? "rotate-180" : ""
+            }`}
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
+          >
+            <path
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              strokeWidth="2"
+              d="M19 9l-7 7-7-7"
+            />
+          </svg>
+        </button>
+
+        {isModelOpen && (
+          <div className="absolute z-30 mt-2 max-h-64 w-full space-y-1 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
+            <div className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
+              Pilih model AI aktif
+            </div>
+
+            {availableModels.map((model) => {
+              const isSelected = model.id === selectedModelId;
+
+              return (
+                <button
+                  key={model.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectModel(model.id);
+                    setIsModelOpen(false);
+                  }}
+                  className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition ${
+                    isSelected
+                      ? "bg-indigo-50 font-semibold text-indigo-700"
+                      : "text-slate-700 hover:bg-slate-50"
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <span className="block truncate text-sm">{model.name}</span>
+                    <span className="block truncate text-[11px] font-normal text-slate-400">
+                      {model.architecture ?? "CNN-Transformer"} •{" "}
+                      {model.files.length} Fold
+                    </span>
+                  </div>
+
+                  <span
+                    className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-lg border ${
+                      isSelected
+                        ? "border-indigo-600 bg-indigo-600 text-white"
+                        : "border-slate-300 bg-white"
+                    }`}
+                  >
+                    {isSelected && (
+                      <svg
+                        className="h-3.5 w-3.5"
+                        fill="none"
+                        stroke="currentColor"
+                        viewBox="0 0 24 24"
+                      >
+                        <path
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          strokeWidth="3"
+                          d="M5 13l4 4L19 7"
+                        />
+                      </svg>
+                    )}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
         {activeModel?.description && (
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1.5 text-xs text-slate-500">
             {activeModel.description}
           </p>
         )}
       </div>
 
-      {/* Pilihan Fold (Single / Ensemble) */}
+      {/* Dropdown Kustom Pilihan Fold (Single / Ensemble) */}
       {availableFolds.length > 0 && (
-        <div className="relative" ref={dropdownRef}>
+        <div className="relative" ref={foldDropdownRef}>
           <label className="mb-1.5 block text-sm font-medium text-slate-700">
             Pilih Fold Inferensi (Single / Ensemble):
           </label>
@@ -97,18 +186,21 @@ export default function ModelSelectorDropdown({
           <button
             type="button"
             disabled={disabled}
-            onClick={() => setIsOpen((open) => !open)}
-            className="flex w-full items-center justify-between rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-60"
+            onClick={() => {
+              setIsFoldOpen((open) => !open);
+              setIsModelOpen(false);
+            }}
+            className="flex w-full cursor-pointer touch-manipulation items-center justify-between rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-left text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <span>
+            <span className="truncate pr-2">
               {selectedFolds.length === 1
                 ? `Fold ${selectedFolds[0]} (Single Model)`
                 : `Ensemble Active (${selectedFolds.length} Models: Fold ${selectedFolds.join(", ")})`}
             </span>
 
             <svg
-              className={`h-4 w-4 text-slate-500 transition-transform duration-200 ${
-                isOpen ? "rotate-180" : ""
+              className={`h-4 w-4 shrink-0 text-slate-500 transition-transform duration-200 ${
+                isFoldOpen ? "rotate-180" : ""
               }`}
               fill="none"
               stroke="currentColor"
@@ -123,8 +215,8 @@ export default function ModelSelectorDropdown({
             </svg>
           </button>
 
-          {isOpen && (
-            <div className="absolute z-20 mt-2 w-full space-y-1 overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
+          {isFoldOpen && (
+            <div className="absolute z-20 mt-2 max-h-64 w-full space-y-1 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
               <div className="px-3 py-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
                 Pilih fold tersedia
               </div>
@@ -138,21 +230,21 @@ export default function ModelSelectorDropdown({
                     key={fileItem.id}
                     type="button"
                     onClick={() => onToggleFold(fold)}
-                    className={`flex w-full items-center justify-between rounded-xl px-3 py-2 text-left transition ${
+                    className={`flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl px-3 py-2 text-left transition ${
                       isChecked
                         ? "bg-indigo-50 font-semibold text-indigo-700"
                         : "text-slate-700 hover:bg-slate-50"
                     }`}
                   >
-                    <div>
+                    <div className="min-w-0">
                       <span className="block text-sm">Fold {fold}</span>
-                      <span className="block text-[11px] font-normal text-slate-400">
+                      <span className="block truncate text-[11px] font-normal text-slate-400">
                         {fileItem.original_filename}
                       </span>
                     </div>
 
                     <span
-                      className={`flex h-5 w-5 items-center justify-center rounded-lg border ${
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-lg border ${
                         isChecked
                           ? "border-indigo-600 bg-indigo-600 text-white"
                           : "border-slate-300 bg-white"

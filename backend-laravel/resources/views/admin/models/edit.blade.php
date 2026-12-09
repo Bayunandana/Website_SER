@@ -1,6 +1,6 @@
 @extends('layouts.admin')
 
-@section('title', 'Edit Model — SER Platform')
+@section('title', 'Edit Model')
 
 @section('content')
 <div class="mb-6">
@@ -42,7 +42,7 @@
             <div>
                 <label class="block text-sm font-medium text-slate-700 mb-1">Tambah File Fold Baru (`.keras` / `.h5`)</label>
                 <input type="file" name="model_files[]" multiple accept=".keras,.h5"
-                    class="block w-full rounded-xl border border-slate-300 p-2 text-sm text-slate-600">
+                    class="block w-full rounded-xl border border-slate-300 p-2 text-sm text-slate-600 file:mr-4 file:rounded-lg file:border-0 file:bg-indigo-50 file:px-4 file:py-2 file:text-xs file:font-semibold file:text-indigo-700">
             </div>
 
             <div>
